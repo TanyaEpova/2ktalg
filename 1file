@@ -1,0 +1,109 @@
+
+const express = require('express');
+const axios = require('axios');
+const ejs = require('ejs');
+
+const app = express();
+const PORT = 3000;
+
+
+const categoryRssMap = {
+  // Основные категории из задания
+  business: 'https://www.vedomosti.ru/rss/rubric/business',
+  economics: 'https://www.vedomosti.ru/rss/rubric/economics',
+  finances: 'https://www.vedomosti.ru/rss/rubric/finance',
+  politics: 'https://www.vedomosti.ru/rss/rubric/politics',
+  auto: 'https://www.vedomosti.ru/rss/rubric/auto',
+
+  
+  technology: 'https://www.vedomosti.ru/rss/rubric/technology',
+  realty: 'https://www.vedomosti.ru/rss/rubric/realty',
+  management: 'https://www.vedomosti.ru/rss/rubric/management',
+  lifestyle: 'https://www.vedomosti.ru/rss/rubric/lifestyle',
+};
+
+
+const categoryNames = {
+  business: 'Бизнес',
+  economics: 'Экономика',
+  finances: 'Финансы',
+  politics: 'Политика',
+  auto: 'Авто',
+  technology: 'Технологии',
+  realty: 'Недвижимость',
+  management: 'Менеджмент',
+  lifestyle: 'Стиль жизни',
+};
+
+
+const newsTemplate = `
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title><%= count %> новостей в категории <%= categoryName %></title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 30px; background: #fafafa; }
+    h3 { color: #222; }
+    dt { font-weight: bold; margin-top: 1.2em; font-size: 1.1em; }
+    dd { margin-left: 1em; color: #444; line-height: 1.5; }
+    a { color: #0066cc; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <h3><%= count %> последних новостей в категории «<%= categoryName %>»</h3>
+  <% if (items.length === 0) { %>
+    <p>Новостей не найдено.</p>
+  <% } else { %>
+    <dl>
+      <% items.forEach(item => { %>
+        <dt><a href="<%= item.link %>" target="_blank"><%= item.title %></a></dt>
+        <dd><%- item.description || 'Без описания' %></dd>
+      <% }); %>
+    </dl>
+  <% } %>
+</body>
+</html>
+`;
+
+
+app.get('/:count/news/for/:category', async (req, res) => {
+  const { count, category } = req.params;
+
+  const numCount = parseInt(count, 10);
+  if (isNaN(numCount) || numCount <= 0 || numCount > 50) {
+    return res.status(400).send('❌ Укажите корректное число от 1 до 50.');
+  }
+
+  const rssUrl = categoryRssMap[category];
+  if (!rssUrl) {
+    const allowed = Object.keys(categoryRssMap).join(', ');
+    return res.status(400).send(`❌ Недопустимая категория. Доступны: ${allowed}`);
+  }
+
+  try {
+    const apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`;
+    const response = await axios.get(apiUrl, { timeout: 10000 });
+
+    if (response.data.status !== 'ok') {
+      throw new Error(response.data.message || 'Ошибка RSS');
+    }
+
+    const items = response.data.items.slice(0, numCount);
+    const categoryName = categoryNames[category] || category;
+
+  
+    const html = ejs.render(newsTemplate, { count: numCount, categoryName, items });
+    res.send(html);
+  } catch (error) {
+    console.error('Ошибка:', error.message);
+    res.status(500).send('⚠️ Не удалось загрузить новости. Проверьте категорию или повторите позже.');
+  }
+});
+
+
+app.listen(PORT, () => {
+  console.log(`✅ Сервер запущен: http://localhost:${PORT}`);
+  console.log(`📌 Пример: http://localhost:${PORT}/3/news/for/auto`);
+});
